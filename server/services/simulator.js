@@ -21,10 +21,11 @@ const TEAMS = {
 };
 
 export class MatchSimulator {
-  constructor(db, pubsub, intervalMs = Number(process.env.SIMULATOR_INTERVAL_MS || 2500)) {
+  constructor(db, pubsub, intervalMs = Number(process.env.SIMULATOR_INTERVAL_MS || 2500), liveFeed = null) {
     this.db = db;
     this.pubsub = pubsub;
     this.intervalMs = intervalMs;
+    this.liveFeed = liveFeed;
     this.timer = null;
     this.stateByMatch = new Map();
     this.pauseUntil = new Map();
@@ -36,11 +37,12 @@ export class MatchSimulator {
     const demoBalls = this.db
       .prepare('SELECT COUNT(*) AS cnt FROM balls WHERE match_id = ?')
       .get('demo');
-    if (demoBalls.cnt === 0) {
+    if (demoBalls.cnt === 0 && !this.liveFeed?.isLiveApiActive()) {
       this.stepMatch('demo').catch((err) => console.error('Initial sim error:', err));
     }
 
     this.timer = setInterval(() => {
+      if (this.liveFeed?.isLiveApiActive()) return;
       this.stepMatch('demo').catch((err) => console.error('Simulator tick error:', err));
     }, this.intervalMs);
   }
@@ -259,6 +261,9 @@ export class MatchSimulator {
 
     const updatedMatch = this.db.prepare('SELECT * FROM matches WHERE id = ?').get(match.id);
     const summaryAfter = computeMatchSummary(this.db, updatedMatch);
+    if (this.liveFeed) {
+      summaryAfter.dataFeed = this.liveFeed.getStatus();
+    }
 
     // Broadcast ball immediately (<1s requirement)
     this.pubsub.publish(match.id, {

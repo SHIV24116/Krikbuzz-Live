@@ -621,7 +621,15 @@ export default function App() {
                   </span>
                 )}
                 <span className="hidden sm:inline text-slate-600">•</span>
-                <span className="hidden sm:inline">Match Centre</span>
+                <span
+                  title={match?.dataFeed?.lastError ? `Fallback reason: ${match.dataFeed.lastError}` : ''}
+                  className="hidden sm:inline text-slate-400"
+                >
+                  Connected to{' '}
+                  <strong className={match?.dataFeed?.mode === 'live_api' ? 'text-emerald-300' : 'text-sky-300'}>
+                    {match?.dataFeed?.provider || 'Simulator (Demo)'}
+                  </strong>
+                </span>
               </div>
             </div>
           </div>

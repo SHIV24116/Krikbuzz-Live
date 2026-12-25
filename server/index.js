@@ -13,6 +13,7 @@ import { createMatchesRouter } from './routes/matches.js';
 import { MatchPubSub } from './realtime/pubsub.js';
 import { attachWebSocketHub } from './realtime/hub.js';
 import { MatchSimulator } from './services/simulator.js';
+import { LiveDataFeedManager } from './services/liveFeed.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,14 +25,15 @@ export function createAppServer({ dbPath, startSimulator = true, intervalMs } = 
   const db = createDb(dbPath);
   const pubsub = new MatchPubSub();
   const auth = createAuthMiddleware(db);
-  const simulator = new MatchSimulator(db, pubsub, intervalMs);
+  const liveFeed = new LiveDataFeedManager(db, pubsub);
+  const simulator = new MatchSimulator(db, pubsub, intervalMs, liveFeed);
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', pubsub: pubsub.mode });
+    res.json({ status: 'ok', pubsub: pubsub.mode, dataFeed: liveFeed.getStatus() });
   });
 
   app.use('/api/auth', createAuthRouter(db));
-  app.use('/api/matches', createMatchesRouter(db, pubsub, simulator, auth));
+  app.use('/api/matches', createMatchesRouter(db, pubsub, simulator, auth, liveFeed));
 
   // Serve built React PWA client if present
   const clientDist = path.resolve(__dirname, '..', 'client', 'dist');
@@ -47,10 +49,12 @@ export function createAppServer({ dbPath, startSimulator = true, intervalMs } = 
   const wss = attachWebSocketHub(server, db, pubsub);
 
   if (startSimulator) {
+    liveFeed.start();
     simulator.start();
   }
 
   async function close() {
+    liveFeed.stop();
     simulator.stop();
     wss.close();
     await pubsub.close();

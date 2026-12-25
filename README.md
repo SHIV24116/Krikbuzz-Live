@@ -1,6 +1,62 @@
 # Krikbuzz Live
 
+**Live Demo:** https://krikbuzz-live-0f51.onrender.com/
+
 A real-time, mobile-first cricket match centre with WebSocket ball-by-ball streaming, missed-ball reconnect replay, over-bucket predictions & live leaderboard, AI-moderated fan chat, data-grounded `"Ask the match"`, and scheduled/completed series views.
+
+---
+
+## Screenshots
+
+### Live Match Centre
+![Live Match Centre](docs/screenshots/live-match.png)
+
+### Matches, Schedule & Series
+![Schedule and Series](docs/screenshots/schedule-series.png)
+
+---
+
+## How It Currently Works
+
+1. **Live Data & Automatic Simulator Fallback (`server/services/liveFeed.js` + `server/services/simulator.js`)**:
+   - On startup, `LiveDataFeedManager` checks environment variables for a real cricket data provider (`CRICAPI_KEY` or `SPORTMONKS_API_KEY`).
+   - **If a key is configured**: it polls the external cricket API (`LIVE_FEED_INTERVAL_MS`, default `5000ms`), logs `[LiveFeed] Connected to <Provider>`, normalizes incoming deliveries into the `balls` table, and shows **`Connected to <Provider>`** in the UI header.
+   - **If no key is configured OR the external API fails / times out / has no active live match**: it logs the reason (`[LiveFeed] ... Shifting to Simulator (Demo)`) and **automatically falls back** to `MatchSimulator`, which drives the always-live `demo` match (1 delivery every `2.5s`, looping forever) and shows **`Connected to Simulator (Demo)`** or **`Connected to Simulator (Fallback)`** in the UI.
+2. **Real-Time Fan-Out & Replay (`server/realtime/hub.js` + `server/realtime/pubsub.js`)**:
+   - Every ball is persisted in SQLite (`WAL` mode) with a monotonically increasing `seq` and immediately broadcast over WebSockets (`/ws?matchId=<id>&since=<seq>`).
+   - Reconnecting clients send their last `seq`; the hub buffers live events while replaying missed balls (`seq > since ORDER BY seq ASC`), deduplicates by `seq`, and then streams live.
+3. **Grounded AI (`server/services/ai.js`)**:
+   - **Ball Commentary**: Generated asynchronously after the ball is broadcast so LLM latency never blocks the `<1s` live feed.
+   - **Ask the Match**: `computeMatchSummary()` deterministically aggregates all scores, batters, bowlers, and run rates from SQLite; only that verified JSON snapshot is sent to the LLM (or deterministic fallback) with strict refusal rules for unrecorded topics.
+   - **Fan Chat Moderation**: Blocks abusive messages with `HTTP 422` and enforces a 5 messages / 10s rate limit (`HTTP 429`).
+
+---
+
+## Adding & Operating Different APIs (Cricket Data + AI)
+
+All external integrations are **zero-code, environment-driven** — add any key in `.env` (locally) or in **Render → Environment** and restart:
+
+### 1. Live Cricket Data Providers
+| Env Variable | Provider | Behavior |
+|---|---|---|
+| `CRICAPI_KEY` (or `CRICKET_API_KEY`) | **CricAPI** (`api.cricapi.com/v1`) | Polls `currentMatches` (or `match_info` if `CRICKET_MATCH_ID` is set). Auto-falls back to Simulator on error or when no live match is active. |
+| `SPORTMONKS_API_KEY` | **Sportmonks** (`cricket.sportmonks.com/api/v2.0/livescores`) | Polls live fixtures and ingests score updates. Auto-falls back to Simulator on error. |
+| *(none)* | **Simulator (Demo)** | Built-in realistic T20 ball simulator emitting a delivery every `SIMULATOR_INTERVAL_MS` (default `2500ms`). |
+
+Optional tuning: `CRICKET_MATCH_ID=<external-match-id>`, `LIVE_FEED_INTERVAL_MS=5000`.
+
+### 2. AI / LLM Providers
+| Env Variable | Provider | Model Used |
+|---|---|---|
+| `GEMINI_API_KEY` | **Google Gemini** | `gemini-2.0-flash` |
+| `GROQ_API_KEY` | **Groq** | `llama-3.1-8b-instant` |
+| `OPENROUTER_API_KEY` | **OpenRouter** | `google/gemini-2.0-flash-001` |
+| *(none)* | **Deterministic Fallback** | Local data-computed commentary, moderation, highlights & Q&A |
+
+### 3. Horizontal WebSocket Scaling
+| Env Variable | Purpose |
+|---|---|
+| `REDIS_URL` | Enables Redis Pub/Sub (`ioredis`) across multiple app instances (`docker compose up --build` with Nginx). |
 
 ---
 

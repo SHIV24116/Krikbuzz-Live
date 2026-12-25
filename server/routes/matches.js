@@ -6,7 +6,7 @@ const VALID_BUCKETS = new Set(['0-5', '6-10', '11+']);
 const CHAT_RATE_LIMIT = 5;
 const CHAT_WINDOW_MS = 10_000;
 
-export function createMatchesRouter(db, pubsub, simulator, auth) {
+export function createMatchesRouter(db, pubsub, simulator, auth, liveFeed = null) {
   const router = express.Router();
   const chatTimestamps = new Map(); // `${userId}:${matchId}` -> number[]
 
@@ -14,7 +14,10 @@ export function createMatchesRouter(db, pubsub, simulator, auth) {
 
   router.get('/', (_req, res) => {
     const rows = db.prepare('SELECT * FROM matches ORDER BY created_at ASC').all();
-    const matches = rows.map((m) => computeMatchSummary(db, m));
+    const matches = rows.map((m) => ({
+      ...computeMatchSummary(db, m),
+      dataFeed: liveFeed ? liveFeed.getStatus() : undefined
+    }));
     return res.json({ matches });
   });
 
@@ -37,7 +40,9 @@ export function createMatchesRouter(db, pubsub, simulator, auth) {
   router.get('/:id', (req, res) => {
     const match = getMatch.get(req.params.id);
     if (!match) return res.status(404).json({ error: 'Match not found' });
-    return res.json({ match: computeMatchSummary(db, match) });
+    const summary = computeMatchSummary(db, match);
+    if (liveFeed) summary.dataFeed = liveFeed.getStatus();
+    return res.json({ match: summary });
   });
 
   router.get('/:id/balls', (req, res) => {
