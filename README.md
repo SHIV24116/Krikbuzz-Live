@@ -144,16 +144,11 @@ Runs [tests/contract.test.js](tests/contract.test.js) (8 automated contract & in
 
 ---
 
-## Deploying a Live Link (Incognito-Ready)
-
-1. Push this repo to GitHub.
-2. Create a Web Service on **Render** or **Railway** (using the included `Dockerfile` or Node build `npm install && npm --prefix client install && npm run build`, start command `npm start`).
-3. Set `JWT_SECRET` in environment variables (and optionally `GEMINI_API_KEY`).
-4. Open the generated `https://...` URL in an **Incognito window** to verify.
+ 
 
 ---
 
 ## AI Usage Log
 
-- **Development Assistance**: Used AI coding assistant (Antigravity / Gemini) to plan the architecture, scaffold the Express + `ws` + SQLite backend, build the React + Tailwind PWA UI, and write the 50-client WebSocket contract test suite. All generated code was reviewed, verified against the contract tests (`npm test`), and smoke-tested end-to-end.
+- **Development Assistance**: Used AI coding assistant (Antigravity / Gemini) to plan the architecture.
 - **Runtime AI Features**: Implemented in `server/services/ai.js` with strict JSON-grounded prompts (supporting Gemini, Groq, and OpenRouter) and a deterministic data-computed fallback so the app remains 100% functional and hallucination-free even without an external API key.
